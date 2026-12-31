@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kharcha Paani</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--lime:#C0FF3E;--mint:#F4FFF6;--forest:#014421}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--mint);color:var(--forest);font-family:Nunito,system-ui,sans-serif;line-height:1.5}
+header{background:var(--forest);color:var(--lime);text-align:center;padding:28px 16px 64px;border-radius:0 0 48px 48px}
+h1,h2,.big{font-family:"Baloo 2",system-ui,sans-serif;line-height:1.2}
+h1{font-size:clamp(2.4rem,9vw,4rem);font-weight:800}
+header p{color:var(--mint)}
+main{max-width:960px;margin:-36px auto 32px;padding:0 16px;display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));align-items:start}
+.col{display:grid;gap:20px;min-width:0}
+section{background:#fff;border:2px solid var(--forest);border-radius:28px;padding:20px;min-width:0}
+h2{font-size:1.4rem;margin-bottom:12px}
+label{display:block;font-weight:700;margin:10px 0 4px}
+input{width:100%;padding:12px 18px;border:2px solid var(--forest);border-radius:999px;background:var(--mint);color:var(--forest);font:inherit}
+button{font:700 1rem Nunito,system-ui,sans-serif;cursor:pointer;border:2px solid var(--forest);border-radius:999px;padding:12px 22px;background:var(--lime);color:var(--forest);box-shadow:0 5px 0 var(--forest);transition:transform .1s,box-shadow .1s}
+button:hover{transform:translateY(-2px);box-shadow:0 7px 0 var(--forest)}
+button:active{transform:translateY(4px);box-shadow:0 1px 0 var(--forest)}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--forest);outline-offset:3px}
+.toggle{display:flex;gap:12px}
+.toggle button{flex:1;background:var(--mint)}
+.toggle button[aria-pressed=true]{background:var(--lime)}
+.wide{width:100%;margin-top:16px}
+ul{list-style:none}
+li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px dashed var(--forest);overflow-wrap:anywhere}
+li div{min-width:0;flex:1}
+li small{display:block}
+summary{cursor:pointer;font-weight:700}
+.del{padding:4px 12px;background:var(--mint);box-shadow:none}
+#result{background:var(--forest);color:var(--mint);text-align:center}
+#result[hidden]{display:none}
+.big{font-size:clamp(2.2rem,8vw,3.2rem);color:var(--lime);font-weight:800;overflow-wrap:anywhere}
+#result button{border-color:var(--lime);margin-top:16px}
+#msg{font-weight:700;min-height:1.5em;margin-top:12px;text-align:center}
+body{padding-bottom:64px}
+#credit{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));background:var(--lime);color:var(--forest);border:2px solid var(--forest);border-radius:999px;padding:8px 16px;font-weight:700;font-size:.9rem}
+@media (prefers-reduced-motion:reduce){button{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Kharcha Paani</h1>
+  <p>See where your money goes.</p>
+</header>
+
+<main>
+  <div class="col">
+    <section>
+      <h2>Your income</h2>
+      <div class="toggle">
+        <button type="button" data-period="Monthly" aria-pressed="false">Monthly</button>
+        <button type="button" data-period="Weekly" aria-pressed="false">Weekly</button>
+      </div>
+      <div id="incomeBox" hidden>
+        <label for="income" id="incomeLabel">Income (Rs)</label>
+        <input id="income" type="number" min="0" step="any" inputmode="decimal" placeholder="e.g. 30000">
+      </div>
+    </section>
+
+    <section>
+      <h2>Add an expense</h2>
+      <form id="form">
+        <label for="what">What did you buy?</label>
+        <input id="what" required maxlength="60" placeholder="e.g. Lunch">
+        <label for="where">Where?</label>
+        <input id="where" required maxlength="60" placeholder="e.g. University canteen">
+        <label for="amount">Amount (Rs)</label>
+        <input id="amount" type="number" min="0.01" step="any" inputmode="decimal" required>
+        <button class="wide">Add expense</button>
+      </form>
+    </section>
+  </div>
+
+  <div class="col">
+    <section>
+      <h2>Expenses</h2>
+      <ul id="list"></ul>
+      <button type="button" class="wide" id="calc">Calculate</button>
+      <p id="msg" role="status"></p>
+    </section>
+
+    <section id="result" hidden>
+      <p id="leftLabel"></p>
+      <p class="big" id="left"></p>
+      <p id="spent"></p>
+      <button type="button" id="save">Save record</button>
+    </section>
+
+    <section>
+      <h2>Saved records</h2>
+      <ul id="history"></ul>
+    </section>
+  </div>
+</main>
+
+<div id="credit">Dedicated for Hassaan Mir</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const periodButtons = document.querySelectorAll('[data-period]');
+
+function load(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) || fallback; }
+  catch { return fallback; }
+}
+function store(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+  catch { return false; }
+}
+
+let draft = load('kp-draft', { period: '', income: '', expenses: [] });
+let records = load('kp-records', []);
+let current;
+
+const rs = n => 'Rs ' + n.toLocaleString('en-PK', { maximumFractionDigits: 2 });
+const total = list => list.reduce((s, e) => s + Math.round(e.amount * 100), 0) / 100;
+const today = () => new Date().toLocaleDateString('en-GB');
+
+function row(title, detail, onDelete) {
+  const li = document.createElement('li');
+  const box = document.createElement('div');
+  const b = document.createElement('strong');
+  const s = document.createElement('small');
+  const x = document.createElement('button');
+  b.textContent = title;
+  s.textContent = detail;
+  x.type = 'button';
+  x.className = 'del';
+  x.textContent = 'Delete';
+  x.onclick = onDelete;
+  box.append(b, s);
+  li.append(box, x);
+  return li;
+}
+
+function empty(ul, text) {
+  const li = document.createElement('li');
+  li.textContent = text;
+  ul.append(li);
+}
+
+// Any change hides the old result, so a stale total is never saved
+function changed() {
+  store('kp-draft', draft);
+  $('result').hidden = true;
+  $('msg').textContent = '';
+  render();
+}
+
+function render() {
+  periodButtons.forEach(b => b.setAttribute('aria-pressed', b.dataset.period === draft.period));
+  $('incomeBox').hidden = !draft.period;
+  $('incomeLabel').textContent = draft.period + ' income (Rs)';
+
+  $('list').textContent = '';
+  draft.expenses.forEach((e, i) => $('list').append(
+    row(e.what + ': ' + rs(e.amount), 'At ' + e.where + ', ' + e.date,
+      () => { draft.expenses.splice(i, 1); changed(); })
+  ));
+  if (!draft.expenses.length) empty($('list'), 'No expenses yet. Add your first one.');
+
+  $('history').textContent = '';
+  records.forEach((r, i) => {
+    const li = row(
+      r.period + ', saved ' + r.date,
+      'Income ' + rs(r.income) + ', spent ' + rs(r.spent) + ', left ' + rs(r.left),
+      () => {
+        if (!confirm('Delete this saved record?')) return;
+        records.splice(i, 1);
+        store('kp-records', records);
+        render();
+      });
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = 'View expenses';
+    details.append(summary);
+    r.expenses.forEach(e => {
+      const p = document.createElement('small');
+      p.textContent = e.what + ' at ' + e.where + ': ' + rs(e.amount);
+      details.append(p);
+    });
+    li.querySelector('div').append(details);
+    $('history').append(li);
+  });
+  if (!records.length) empty($('history'), 'Nothing saved yet.');
+}
+
+periodButtons.forEach(b => b.onclick = () => { draft.period = b.dataset.period; changed(); });
+$('income').value = draft.income;
+$('income').oninput = e => { draft.income = e.target.value; changed(); };
+
+$('form').onsubmit = e => {
+  e.preventDefault();
+  const what = $('what').value.trim();
+  const where = $('where').value.trim();
+  const amount = Number($('amount').value);
+  if (!what || !where || !(amount > 0)) return;
+  draft.expenses.push({ what, where, amount, date: today() });
+  e.target.reset();
+  changed();
+  $('what').focus();
+};
+
+$('calc').onclick = () => {
+  const income = Number(draft.income);
+  if (!draft.period || !(income > 0)) {
+    $('msg').textContent = 'Choose Monthly or Weekly and enter your income first.';
+    return;
+  }
+  const spent = total(draft.expenses);
+  const left = Math.round((income - spent) * 100) / 100;
+  current = { period: draft.period, income, spent, left, expenses: [...draft.expenses] };
+  $('leftLabel').textContent = left < 0 ? 'You are over budget by' : 'Remaining income';
+  $('left').textContent = rs(Math.abs(left));
+  $('spent').textContent = 'Spent ' + rs(spent) + ' of ' + rs(income);
+  $('msg').textContent = '';
+  $('result').hidden = false;
+  $('result').scrollIntoView({ block: 'nearest' });
+};
+
+$('save').onclick = () => {
+  records.unshift({ ...current, date: today() });
+  if (!store('kp-records', records)) {
+    records.shift();
+    $('msg').textContent = 'Could not save. Your browser is blocking storage.';
+    return;
+  }
+  draft.expenses = [];
+  changed();
+  $('msg').textContent = 'Record saved.';
+};
+
+render();
+
+// The dedication shows for 4 hours from the first visit, then the credit stays for good
+const FOUR_HOURS = 4 * 60 * 60 * 1000;
+let firstVisit = load('kp-first-visit', 0);
+if (!firstVisit) {
+  firstVisit = Date.now();
+  store('kp-first-visit', firstVisit);
+}
+function updateCredit() {
+  if (Date.now() - firstVisit >= FOUR_HOURS) $('credit').textContent = 'Created by Annas';
+}
+updateCredit();
+setInterval(updateCredit, 1000);
+</script>
+</body>
+</html>
