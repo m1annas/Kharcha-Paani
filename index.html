@@ -39,13 +39,29 @@ summary{cursor:pointer;font-weight:700}
 #result button{border-color:var(--lime);margin-top:16px}
 #msg{font-weight:700;min-height:1.5em;margin-top:12px;text-align:center}
 body{padding-bottom:64px}
+#credit[hidden]{display:none}
 #credit{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));background:var(--lime);color:var(--forest);border:2px solid var(--forest);border-radius:999px;padding:8px 16px;font-weight:700;font-size:.9rem}
+button,.toggle button[aria-pressed=true]{background:linear-gradient(180deg,rgba(192,255,62,.9),rgba(192,255,62,.55));border:1px solid rgba(1,68,33,.4);-webkit-backdrop-filter:blur(14px) saturate(180%);backdrop-filter:blur(14px) saturate(180%);box-shadow:inset 0 2px 2px rgba(255,255,255,.9),inset 0 -8px 14px rgba(1,68,33,.12),0 6px 16px rgba(1,68,33,.22)}
+.toggle button,.del{background:linear-gradient(180deg,rgba(255,255,255,.85),rgba(192,255,62,.18))}
+button:hover{transform:translateY(-1px);box-shadow:inset 0 2px 2px #fff,inset 0 -8px 14px rgba(1,68,33,.1),0 9px 22px rgba(1,68,33,.28)}
+button:active{transform:scale(.96);box-shadow:inset 0 3px 8px rgba(1,68,33,.25)}
+.toggle{flex-wrap:wrap;gap:10px}
+.toggle button{padding:12px 10px}
+h1 .brand,h1 .brand:hover,h1 .brand:active{all:unset;cursor:pointer;-webkit-tap-highlight-color:transparent}
+h1 .brand:active{opacity:.7}
+h1 .brand:focus-visible{outline:3px solid var(--lime)}
+#over{font-weight:700;text-align:center;margin-top:12px;color:#b00020}
+body{background:radial-gradient(circle at 12% 60px,rgba(192,255,62,.9),transparent 230px),radial-gradient(circle at 88% 170px,rgba(1,68,33,.45),transparent 260px),var(--mint);background-repeat:no-repeat}
+header{position:relative;margin:10px 10px 0;border-radius:44px;background:linear-gradient(135deg,rgba(1,68,33,.9),rgba(1,68,33,.68) 55%,rgba(1,68,33,.86));-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);border:1px solid rgba(255,255,255,.55);box-shadow:inset 0 2px 3px rgba(255,255,255,.5),inset 0 -14px 26px rgba(192,255,62,.18),0 12px 30px rgba(1,68,33,.25)}
+header::before{content:"";position:absolute;inset:5px 7% auto;height:42%;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.24),rgba(255,255,255,0));pointer-events:none}
+main{position:relative}
 @media (prefers-reduced-motion:reduce){button{transition:none}}
 </style>
 </head>
 <body>
 <header>
-  <h1>Kharcha Paani</h1>
+  <h1><button type="button" class="brand" id="brand">Kharcha Paani</button></h1>
+  <audio id="sound" src="fahhh.mp3" preload="auto"></audio>
   <p>See where your money goes.</p>
 </header>
 
@@ -56,6 +72,7 @@ body{padding-bottom:64px}
       <div class="toggle">
         <button type="button" data-period="Monthly" aria-pressed="false">Monthly</button>
         <button type="button" data-period="Weekly" aria-pressed="false">Weekly</button>
+        <button type="button" data-period="Paisaaa" aria-pressed="false">Paisaaa</button>
       </div>
       <div id="incomeBox" hidden>
         <label for="income" id="incomeLabel">Income (Rs)</label>
@@ -66,10 +83,10 @@ body{padding-bottom:64px}
     <section>
       <h2>Add an expense</h2>
       <form id="form">
-        <label for="what">What did you buy?</label>
-        <input id="what" required maxlength="60" placeholder="e.g. Lunch">
-        <label for="where">Where?</label>
-        <input id="where" required maxlength="60" placeholder="e.g. University canteen">
+        <label for="what">What did you buy? (optional)</label>
+        <input id="what" maxlength="60" placeholder="e.g. Lunch">
+        <label for="where">Where? (optional)</label>
+        <input id="where" maxlength="60" placeholder="e.g. University canteen">
         <label for="amount">Amount (Rs)</label>
         <input id="amount" type="number" min="0.01" step="any" inputmode="decimal" required>
         <button class="wide">Add expense</button>
@@ -81,6 +98,7 @@ body{padding-bottom:64px}
     <section>
       <h2>Expenses</h2>
       <ul id="list"></ul>
+      <p id="over" role="status"></p>
       <button type="button" class="wide" id="calc">Calculate</button>
       <p id="msg" role="status"></p>
     </section>
@@ -99,7 +117,7 @@ body{padding-bottom:64px}
   </div>
 </main>
 
-<div id="credit">Dedicated for Hassaan Mir &#x1F644;</div>
+<div id="credit">Dedicated for Hassaan Mir 🙄</div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -118,9 +136,12 @@ let draft = load('kp-draft', { period: '', income: '', expenses: [] });
 let records = load('kp-records', []);
 let current;
 
-const rs = n => 'Rs ' + n.toLocaleString('en-PK', { maximumFractionDigits: 2 });
+const rs = n => (n < 0 ? '−' : '') + 'Rs ' + Math.abs(n).toLocaleString('en-PK', { maximumFractionDigits: 2 });
 const total = list => list.reduce((s, e) => s + Math.round(e.amount * 100), 0) / 100;
-const today = () => new Date().toLocaleDateString('en-GB');
+const now = () => new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+const moneyLabel = p => p === 'Paisaaa' ? 'Money you have' : p + ' income';
+const title = e => (e.what || 'Expense') + ': ' + rs(e.amount);
+const detail = e => [e.where && 'At ' + e.where, e.date].filter(Boolean).join(', ');
 
 function row(title, detail, onDelete) {
   const li = document.createElement('li');
@@ -156,11 +177,13 @@ function changed() {
 function render() {
   periodButtons.forEach(b => b.setAttribute('aria-pressed', b.dataset.period === draft.period));
   $('incomeBox').hidden = !draft.period;
-  $('incomeLabel').textContent = draft.period + ' income (Rs)';
+  $('incomeLabel').textContent = moneyLabel(draft.period) + ' (Rs)';
+  const balance = Math.round((Number(draft.income) - total(draft.expenses)) * 100) / 100;
+  $('over').textContent = Number(draft.income) > 0 && balance < 0 ? 'Budget exceeded: ' + rs(balance) : '';
 
   $('list').textContent = '';
   draft.expenses.forEach((e, i) => $('list').append(
-    row(e.what + ': ' + rs(e.amount), 'At ' + e.where + ', ' + e.date,
+    row(title(e), detail(e),
       () => { draft.expenses.splice(i, 1); changed(); })
   ));
   if (!draft.expenses.length) empty($('list'), 'No expenses yet. Add your first one.');
@@ -169,7 +192,7 @@ function render() {
   records.forEach((r, i) => {
     const li = row(
       r.period + ', saved ' + r.date,
-      'Income ' + rs(r.income) + ', spent ' + rs(r.spent) + ', left ' + rs(r.left),
+      moneyLabel(r.period) + ' ' + rs(r.income) + ', spent ' + rs(r.spent) + ', left ' + rs(r.left),
       () => {
         if (!confirm('Delete this saved record?')) return;
         records.splice(i, 1);
@@ -182,7 +205,7 @@ function render() {
     details.append(summary);
     r.expenses.forEach(e => {
       const p = document.createElement('small');
-      p.textContent = e.what + ' at ' + e.where + ': ' + rs(e.amount);
+      p.textContent = title(e) + ', ' + detail(e);
       details.append(p);
     });
     li.querySelector('div').append(details);
@@ -200,8 +223,8 @@ $('form').onsubmit = e => {
   const what = $('what').value.trim();
   const where = $('where').value.trim();
   const amount = Number($('amount').value);
-  if (!what || !where || !(amount > 0)) return;
-  draft.expenses.push({ what, where, amount, date: today() });
+  if (!(amount > 0)) return;
+  draft.expenses.push({ what, where, amount, date: now() });
   e.target.reset();
   changed();
   $('what').focus();
@@ -210,14 +233,14 @@ $('form').onsubmit = e => {
 $('calc').onclick = () => {
   const income = Number(draft.income);
   if (!draft.period || !(income > 0)) {
-    $('msg').textContent = 'Choose Monthly or Weekly and enter your income first.';
+    $('msg').textContent = 'Choose Monthly, Weekly or Paisaaa and enter the amount first.';
     return;
   }
   const spent = total(draft.expenses);
   const left = Math.round((income - spent) * 100) / 100;
   current = { period: draft.period, income, spent, left, expenses: [...draft.expenses] };
   $('leftLabel').textContent = left < 0 ? 'You are over budget by' : 'Remaining income';
-  $('left').textContent = rs(Math.abs(left));
+  $('left').textContent = rs(left);
   $('spent').textContent = 'Spent ' + rs(spent) + ' of ' + rs(income);
   $('msg').textContent = '';
   $('result').hidden = false;
@@ -225,7 +248,7 @@ $('calc').onclick = () => {
 };
 
 $('save').onclick = () => {
-  records.unshift({ ...current, date: today() });
+  records.unshift({ ...current, date: now() });
   if (!store('kp-records', records)) {
     records.shift();
     $('msg').textContent = 'Could not save. Your browser is blocking storage.';
@@ -238,15 +261,16 @@ $('save').onclick = () => {
 
 render();
 
-// The dedication shows for 4 hours from the first visit, then the credit stays for good
-const FOUR_HOURS = 4 * 60 * 60 * 1000;
-let firstVisit = load('kp-first-visit', 0);
-if (!firstVisit) {
-  firstVisit = Date.now();
-  store('kp-first-visit', firstVisit);
-}
+$('brand').onclick = () => {
+  const sound = $('sound');
+  sound.currentTime = 0;
+  sound.play().catch(() => { $('msg').textContent = 'Could not play the sound. Check that fahhh.mp3 is uploaded.'; });
+};
+
+// The dedication ends at one fixed moment for everyone (31 Dec 2026, 10:38 PM Pakistan time)
+const DEDICATION_ENDS = Date.parse('2026-12-31T22:38:00+05:00');
 function updateCredit() {
-  if (Date.now() - firstVisit >= FOUR_HOURS) $('credit').textContent = 'Created by Annas';
+  if (Date.now() >= DEDICATION_ENDS) $('credit').hidden = true;
 }
 updateCredit();
 setInterval(updateCredit, 1000);
